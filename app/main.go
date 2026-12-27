@@ -86,13 +86,13 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error reading tensors: %s\n", err)
 			os.Exit(1)
 		}
-		
+
 		names := make([]string, 0, len(tensors))
 		for name := range tensors {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		
+
 		type summary struct {
 			Name  string    `json:"name"`
 			DType string    `json:"dtype"`
@@ -111,7 +111,13 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println(string(encoded))
-
+	case "embed":
+		wts, err := embed(os.Args[2], os.Args[3])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error embedding output: %s\n", err)
+			os.Exit(1)
+		}
+		printJSON(wts)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
