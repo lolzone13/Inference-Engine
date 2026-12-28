@@ -25,14 +25,15 @@ func loadConfig(path string) (config, error) {
 
 	// json.Unmarshal needs exported fields
 	var cfg struct {
-		NEmbd int `json:"n_embd"`
-		NHead int `json:"n_head"`
+		NEmbd  int `json:"n_embd"`
+		NHead  int `json:"n_head"`
+		NLayer int `json:"n_layer"`
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return config{}, err
 	}
 
-	return config{n_embd: cfg.NEmbd, n_head: cfg.NHead}, nil
+	return config{n_embd: cfg.NEmbd, n_head: cfg.NHead, n_layer: cfg.NLayer}, nil
 }
 
 func loadInput(path string) (tensor, error) {
@@ -47,6 +48,22 @@ func loadInput(path string) (tensor, error) {
 	}
 
 	return tensorFromRows(input)
+}
+
+func loadLayerInputs(modelPath, configPath, inputPath string) (map[string]tensor, config, tensor, error) {
+	tensors, err := loadTensors(modelPath)
+	if err != nil {
+		return nil, config{}, tensor{}, fmt.Errorf("Error loading tensors: %w", err)
+	}
+	cfg, err := loadConfig(configPath)
+	if err != nil {
+		return nil, config{}, tensor{}, fmt.Errorf("Error loading config: %w", err)
+	}
+	input, err := loadInput(inputPath)
+	if err != nil {
+		return nil, config{}, tensor{}, fmt.Errorf("Error loading input: %w", err)
+	}
+	return tensors, cfg, input, nil
 }
 
 func loadTokenIds(path string) ([]int, error) {
