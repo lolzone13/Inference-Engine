@@ -71,6 +71,25 @@ func (a tensor) matMul(b tensor) (tensor, error) {
 	return result, nil
 }
 
+func (a tensor) project(weight, bias tensor) (tensor, error) {
+	result, err := a.matMul(weight)
+	if err != nil {
+		return tensor{}, err
+	}
+
+	if len(bias.Shape) != 1 || bias.Shape[0] != result.Shape[1] || len(bias.Values) != result.Shape[1] {
+		return tensor{}, fmt.Errorf("Shape mismatch")
+	}
+
+	// add the same bias to each token
+	for _, row := range result.rows() {
+		for j, val := range bias.Values {
+			row[j] += val
+		}
+	}
+	return result, nil
+}
+
 func tensorFromRows(rows [][]float32) (tensor, error) {
 	if len(rows) == 0 {
 		return tensor{DType: "F32", Shape: []int{0, 0}}, nil

@@ -45,14 +45,6 @@ func loadInput(path string) ([][]float32, error) {
 	return input, nil
 }
 
-func expandVertical(arr []float32, num int) [][]float32 {
-	result := make([][]float32, num)
-	for i := 0; i < num; i++ {
-		result[i] = arr
-	}
-	return result
-}
-
 func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
 	num_row := input.Shape[0]
@@ -79,20 +71,8 @@ func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 	for i := 0; i < new_col_size; i++ {
 		for j := 0; j < num_row; j++ {
 			query[j][i] = input_rows[j][i]
-		}
-	}
-
-	// fill key
-	for i := new_col_size; i < 2*new_col_size; i++ {
-		for j := 0; j < num_row; j++ {
-			key[j][i-new_col_size] = input_rows[j][i]
-		}
-	}
-
-	// fill value
-	for i := 2 * new_col_size; i < 3*new_col_size; i++ {
-		for j := 0; j < num_row; j++ {
-			value[j][i-2*new_col_size] = input_rows[j][i]
+			key[j][i] = input_rows[j][i+new_col_size]
+			value[j][i] = input_rows[j][i+2*new_col_size]
 		}
 	}
 
@@ -177,27 +157,15 @@ func attention(modelPath, configPath, layerStr, inputPath string) (tensor, error
 	proj_wt := tensors["h."+layerStr+".attn.c_proj.weight"]
 	proj_b := tensors["h."+layerStr+".attn.c_proj.bias"]
 
-	num_tokens := len(input)
 	inputTensor, err := tensorFromRows(input)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Error loading input: %s\n", err)
 	}
 
-	// multiply input (T x n_embed) with attn_wt (n_embed x 3 * n_embed)
-	attn_prod, err := inputTensor.matMul(attn_wt)
+	// multiply input (T x n_embed) with attn_wt (n_embed x 3 * n_embed) and add bias
+	res, err := inputTensor.project(attn_wt, attn_b)
 	if err != nil {
-		return tensor{}, fmt.Errorf("Error in multiplication: %s\n", err)
-	}
-
-	// expand bias to once per token and add
-	expand_bias, err := tensorFromRows(expandVertical(attn_b.Values, num_tokens))
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error processing tensor: %s\n", err)
-	}
-
-	res, err := attn_prod.addTensor(expand_bias)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error processing tensor: %s\n", err)
+		return tensor{}, fmt.Errorf("Error in attention projection: %w", err)
 	}
 
 	// (num_tokens x 3n_embed) separate into q, k, v
@@ -212,14 +180,9 @@ func attention(modelPath, configPath, layerStr, inputPath string) (tensor, error
 	}
 
 	// multiply by c_proj.weight and add c_proj.bias
-	proj_prod, err := scores.matMul(proj_wt)
+	output, err := scores.project(proj_wt, proj_b)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Error in projection: %w", err)
 	}
-
-	proj_bias, err := tensorFromRows(expandVertical(proj_b.Values, num_tokens))
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error processing projection bias: %w", err)
-	}
-	return proj_prod.addTensor(proj_bias)
+	return output, nil
 }
