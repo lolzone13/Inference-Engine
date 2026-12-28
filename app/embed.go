@@ -1,10 +1,6 @@
 package main
 
-import (
-	"encoding/json"
-	"fmt"
-	"os"
-)
+import "fmt"
 
 func embed(modelPath, idsPath string) (tensor, error) {
 	tensors, err := loadTensors(modelPath)
@@ -53,20 +49,4 @@ func embed(modelPath, idsPath string) (tensor, error) {
 		copy(embeddedRows.Values[i*teShape[1]:], embedding.Values)
 	}
 	return embeddedRows, nil
-}
-
-func loadTokenIds(path string) ([]int, error) {
-	data, err := os.ReadFile(path)
-	// if we os.Open returns an error then handle it
-	if err != nil {
-		fmt.Println(err)
-		return nil, err
-	}
-
-	var tokenIds []int
-	if err := json.Unmarshal(data, &tokenIds); err != nil {
-		return nil, err
-	}
-
-	return tokenIds, nil
 }

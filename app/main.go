@@ -36,12 +36,73 @@ func main() {
 		printJSON(wts.rows())
 
 	case "attn":
-		output, err := attention(os.Args[2], os.Args[3], os.Args[4], os.Args[5])
+		if len(os.Args) != 6 {
+			fmt.Fprintln(os.Stderr, "usage: your_program.sh attn model.safetensors config.json layer input.json")
+			os.Exit(1)
+		}
+
+		tensors, err := loadTensors(os.Args[2])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading tensors: %s\n", err)
+			os.Exit(1)
+		}
+		cfg, err := loadConfig(os.Args[3])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading config: %s\n", err)
+			os.Exit(1)
+		}
+		input, err := loadInput(os.Args[5])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading input: %s\n", err)
+			os.Exit(1)
+		}
+
+		output, err := attention(tensors, cfg, os.Args[4], input)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error computing attention: %s\n", err)
 			os.Exit(1)
 		}
 		printJSON(output.rows())
+
+	case "block":
+		// input -> layer norm -> attention + input = output
+
+		tensors, err := loadTensors(os.Args[2])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading tensors: %s\n", err)
+			os.Exit(1)
+		}
+		cfg, err := loadConfig(os.Args[3])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading config: %s\n", err)
+			os.Exit(1)
+		}
+		input, err := loadInput(os.Args[5])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading input: %s\n", err)
+			os.Exit(1)
+		}
+
+		// layer norm
+		layer := os.Args[4]
+		postNorm := input.layerNorm()
+		scaledAndShifted := postNorm.scaleAndShift(tensors["h."+layer+".ln_1.weight"], tensors["h."+layer+".ln_1.bias"])
+
+		// attention
+		attention_output, err := attention(tensors, cfg, os.Args[4], scaledAndShifted)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error computing attention: %s\n", err)
+			os.Exit(1)
+		}
+		
+		// add input + attention
+		res, err := attention_output.addTensor(input)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error computing block: %s\n", err)
+			os.Exit(1)
+		}
+		printJSON(res.rows())
+
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)

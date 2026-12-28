@@ -1,53 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 )
-
-type config struct {
-	n_embd      int
-	n_head      int
-	n_layer     int
-	n_positions int
-	vocab_size  int
-}
-
-func loadConfig(path string) (config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Println(err)
-		return config{}, err
-	}
-
-	// json.Unmarshal needs exported fields
-	var cfg struct {
-		NEmbd int `json:"n_embd"`
-		NHead int `json:"n_head"`
-	}
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return config{}, err
-	}
-
-	return config{n_embd: cfg.NEmbd, n_head: cfg.NHead}, nil
-}
-
-func loadInput(path string) ([][]float32, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Println(err)
-		return nil, err
-	}
-
-	var input [][]float32
-	if err := json.Unmarshal(data, &input); err != nil {
-		return nil, err
-	}
-
-	return input, nil
-}
 
 func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
@@ -169,37 +125,14 @@ func splitQKV(query, key, value tensor, n_embed, n_head int) ([]tensor, []tensor
 	return queryR, keyR, valueR, nil
 }
 
-func attention(modelPath, configPath, layerStr, inputPath string) (tensor, error) {
-	// load config
-	cfg, err := loadConfig(configPath)
-	if err != nil {
-		return tensor{}, fmt.Errorf("failed to load config file: %s\n", err)
-	}
-
-	// load Model
-	tensors, err := loadTensors(modelPath)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error loading tensors: %s\n", err)
-	}
-
-	// load Input
-	input, err := loadInput(inputPath)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error loading input: %s\n", err)
-	}
-
-	num_tokens := len(input)
+func attention(tensors map[string]tensor, cfg config, layerStr string, inputTensor tensor) (tensor, error) {
+	num_tokens := inputTensor.Shape[0]
 
 	// generate q,k,v
 	attn_wt := tensors["h."+layerStr+".attn.c_attn.weight"]
 	attn_b := tensors["h."+layerStr+".attn.c_attn.bias"]
 	proj_wt := tensors["h."+layerStr+".attn.c_proj.weight"]
 	proj_b := tensors["h."+layerStr+".attn.c_proj.bias"]
-
-	inputTensor, err := tensorFromRows(input)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error loading input: %s\n", err)
-	}
 
 	// multiply input (T x n_embed) with attn_wt (n_embed x 3 * n_embed) and add bias
 	res, err := inputTensor.project(attn_wt, attn_b)
