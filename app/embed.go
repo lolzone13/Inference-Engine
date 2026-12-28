@@ -28,11 +28,7 @@ func embed(modelPath, idsPath string) (tensor, error) {
 		return tensor{}, fmt.Errorf("invalid embedding dimensions")
 	}
 
-	embeddedRows := tensor{
-		DType:  "F32",
-		Shape:  []int{len(tokenIds), teShape[1]},
-		Values: make([]float32, len(tokenIds)*teShape[1]),
-	}
+	embeddedRows := newTensor(len(tokenIds), teShape[1])
 	for i, row := range tokenIds {
 		if row < 0 || row >= teShape[0] {
 			return tensor{}, fmt.Errorf("invalid token id: %d", row)

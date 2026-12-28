@@ -8,7 +8,7 @@ import (
 )
 
 type config struct {
-	NEmbd       int `json:"n_embd"`
+	n_embd      int
 	n_head      int
 	n_layer     int
 	n_positions int
@@ -22,12 +22,16 @@ func loadConfig(path string) (config, error) {
 		return config{}, err
 	}
 
-	var cfg config
+	// json.Unmarshal needs exported fields
+	var cfg struct {
+		NEmbd int `json:"n_embd"`
+		NHead int `json:"n_head"`
+	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return config{}, err
 	}
 
-	return cfg, nil
+	return config{n_embd: cfg.NEmbd, n_head: cfg.NHead}, nil
 }
 
 func loadInput(path string) ([][]float32, error) {
@@ -132,6 +136,39 @@ func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 
 }
 
+func splitQKV(query, key, value tensor, n_embed, n_head int) ([]tensor, []tensor, []tensor, error) {
+	if n_head <= 0 || n_embed <= 0 || n_embed%n_head != 0 {
+		return nil, nil, nil, fmt.Errorf("Incorrect dimensions of n_embed and n_head")
+	}
+
+	n_tokens := query.Shape[0]
+	if query.Shape[1] != n_embed {
+		return nil, nil, nil, fmt.Errorf("Incorrect embedding width")
+	}
+
+	queryR := make([]tensor, n_head)
+	keyR := make([]tensor, n_head)
+	valueR := make([]tensor, n_head)
+
+	p_head := n_embed / n_head
+	for i := 0; i < n_head; i++ {
+		start_idx := i * p_head
+		queryR[i] = newTensor(n_tokens, p_head)
+		keyR[i] = newTensor(n_tokens, p_head)
+		valueR[i] = newTensor(n_tokens, p_head)
+
+		for j := 0; j < n_tokens; j++ {
+			start := j*n_embed + start_idx
+			end := start + p_head
+			copy(queryR[i].Values[j*p_head:], query.Values[start:end])
+			copy(keyR[i].Values[j*p_head:], key.Values[start:end])
+			copy(valueR[i].Values[j*p_head:], value.Values[start:end])
+		}
+	}
+
+	return queryR, keyR, valueR, nil
+}
+
 func attention(modelPath, configPath, layerStr, inputPath string) (tensor, error) {
 	// load config
 	cfg, err := loadConfig(configPath)
@@ -151,6 +188,8 @@ func attention(modelPath, configPath, layerStr, inputPath string) (tensor, error
 		return tensor{}, fmt.Errorf("Error loading input: %s\n", err)
 	}
 
+	num_tokens := len(input)
+
 	// generate q,k,v
 	attn_wt := tensors["h."+layerStr+".attn.c_attn.weight"]
 	attn_b := tensors["h."+layerStr+".attn.c_attn.bias"]
@@ -168,21 +207,34 @@ func attention(modelPath, configPath, layerStr, inputPath string) (tensor, error
 		return tensor{}, fmt.Errorf("Error in attention projection: %w", err)
 	}
 
-	// (num_tokens x 3n_embed) separate into q, k, v
+	// (num_tokens x 3n_embed) separate into q, k, v (num_tokens x n_embed)
 	query, key, value, err := generateQKV(res)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Could not generate query, key, value vectors: %s\n", err)
 	}
 
-	scores, err := selfAttention(cfg.NEmbd, query, key, value)
+	// split q,k,v into n_head heads and run selfAttention in loop
+	queryR, keyR, valueR, err := splitQKV(query, key, value, cfg.n_embd, cfg.n_head)
 	if err != nil {
-		return tensor{}, fmt.Errorf("Failed to compute attention: %s\n", err)
+		return tensor{}, fmt.Errorf("Could not split q,k,v vectors: %s\n", err)
+	}
+
+	p_head := cfg.n_embd / cfg.n_head
+	output_all_heads := newTensor(num_tokens, cfg.n_embd)
+	outputRows := output_all_heads.rows()
+	for i := 0; i < cfg.n_head; i++ {
+		scores, err := selfAttention(p_head, queryR[i], keyR[i], valueR[i])
+		if err != nil {
+			return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
+		}
+
+		// put the heads side by side for each token
+		start := i * p_head
+		for j, row := range scores.rows() {
+			copy(outputRows[j][start:start+p_head], row)
+		}
 	}
 
 	// multiply by c_proj.weight and add c_proj.bias
-	output, err := scores.project(proj_wt, proj_b)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error in projection: %w", err)
-	}
-	return output, nil
+	return output_all_heads.project(proj_wt, proj_b)
 }

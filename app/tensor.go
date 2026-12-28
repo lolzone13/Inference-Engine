@@ -17,6 +17,14 @@ type tensor struct {
 	Values []float32
 }
 
+func newTensor(rows, cols int) tensor {
+	return tensor{
+		DType:  "F32",
+		Shape:  []int{rows, cols},
+		Values: make([]float32, rows*cols),
+	}
+}
+
 func (a tensor) addTensor(b tensor) (tensor, error) {
 	if !slices.Equal(a.Shape, b.Shape) || len(a.Values) != len(b.Values) {
 		return tensor{}, fmt.Errorf("Shape mismatch")
@@ -51,11 +59,7 @@ func (a tensor) matMul(b tensor) (tensor, error) {
 		return tensor{}, fmt.Errorf("Shape mismatch")
 	}
 
-	result := tensor{
-		DType:  "F32",
-		Shape:  []int{rowA, colB},
-		Values: make([]float32, rowA*colB),
-	}
+	result := newTensor(rowA, colB)
 
 	// Multiply
 	for i := 0; i < rowA; i++ {
