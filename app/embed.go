@@ -2,22 +2,7 @@ package main
 
 import "fmt"
 
-func embed(modelPath, idsPath string) (tensor, error) {
-	tensors, err := loadTensors(modelPath)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error loading tensors: %s\n", err)
-	}
-
-	return embedFromTensors(tensors, idsPath)
-}
-
-func embedFromTensors(tensors map[string]tensor, idsPath string) (tensor, error) {
-	// load token IDs
-	tokenIds, err := loadTokenIds(idsPath)
-	if err != nil {
-		return tensor{}, fmt.Errorf("Error loading token ids: %s\n", err)
-	}
-
+func embed(tensors map[string]tensor, tokenIds []int) (tensor, error) {
 	// Fetch each encoding
 	positionalEncodingTensor := tensors["wpe.weight"]
 	tokenEncodingTensor := tensors["wte.weight"]

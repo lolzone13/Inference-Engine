@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strconv"
 )
 
 // Usage: your_program.sh <command> <arg1> <arg2> ...
@@ -29,7 +28,22 @@ func main() {
 		}
 		fmt.Println(string(encoded))
 	case "embed":
-		wts, err := embed(os.Args[2], os.Args[3])
+		if len(os.Args) != 4 {
+			fmt.Fprintln(os.Stderr, "usage: your_program.sh embed model.safetensors ids.json")
+			os.Exit(1)
+		}
+
+		tensors, err := loadTensors(os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		tokenIds, err := loadTokenIds(os.Args[3])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading token IDs: %s\n", err)
+			os.Exit(1)
+		}
+		wts, err := embed(tensors, tokenIds)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error embedding output: %s\n", err)
 			os.Exit(1)
@@ -91,39 +105,18 @@ func main() {
 			os.Exit(1)
 		}
 
-		// compute embed
-		rows, err := embedFromTensors(tensors, os.Args[4])
+		tokenIds, err := loadTokenIds(os.Args[4])
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error embedding output: %s\n", err)
+			fmt.Fprintf(os.Stderr, "Error loading token IDs: %s\n", err)
 			os.Exit(1)
 		}
 
-		if rows.Shape[0] == 0 {
-			fmt.Fprintln(os.Stderr, "logits requires at least one token")
+		output, err := logits(tensors, cfg, tokenIds)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error computing logits: %s\n", err)
 			os.Exit(1)
 		}
-
-		// for 0 ... n_layer row = block(row)
-		for i := 0; i < cfg.n_layer; i++ {
-			rows, err = block(tensors, cfg, strconv.Itoa(i), rows)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error computing block: %s\n", err)
-				os.Exit(1)
-			}
-		}
-
-		// last = layer_norm(the last row of rows, ln_f.weight, ln_f.bias)
-		last_row := tensor{
-			DType: "F32",
-			Shape: []int{1, rows.Shape[1]},
-			Values: rows.rows()[rows.Shape[0]-1],
-		}
-
-		last := last_row.layerNorm().scaleAndShift(tensors["ln_f.weight"], tensors["ln_f.bias"])
-
-		// logit[t] = dot(last, row t of wte.weight)
-		logits := computeLogits(last, tensors["wte.weight"])
-		printJSON(logits.Values)
+		printJSON(output.Values)
 
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)

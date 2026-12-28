@@ -1,0 +1,52 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func logits(tensors map[string]tensor, cfg config, tokenIds []int) (tensor, error) {
+	if len(tokenIds) == 0 {
+		return tensor{}, fmt.Errorf("logits requires at least one token")
+	}
+
+	// compute embed
+	rows, err := embed(tensors, tokenIds)
+	if err != nil {
+		return tensor{}, fmt.Errorf("Error embedding output: %w", err)
+	}
+
+	// run each block in order
+	for i := 0; i < cfg.n_layer; i++ {
+		rows, err = block(tensors, cfg, strconv.Itoa(i), rows)
+		if err != nil {
+			return tensor{}, fmt.Errorf("Error computing block %d: %w", i, err)
+		}
+	}
+
+	// last = layer_norm(the last row of rows, ln_f.weight, ln_f.bias)
+	last_row := tensor{
+		DType:  "F32",
+		Shape:  []int{1, rows.Shape[1]},
+		Values: rows.rows()[rows.Shape[0]-1],
+	}
+	last := last_row.layerNorm().scaleAndShift(tensors["ln_f.weight"], tensors["ln_f.bias"])
+
+	// logit[t] = dot(last, row t of wte.weight)
+	return computeLogits(last, tensors["wte.weight"]), nil
+}
+
+func computeLogits(last, wte tensor) tensor {
+	logits := tensor{
+		DType:  "F32",
+		Values: make([]float32, wte.Shape[0]),
+		Shape:  []int{wte.Shape[0]},
+	}
+	for t := 0; t < wte.Shape[0]; t++ {
+		for i, value := range last.Values {
+			logits.Values[t] += value * wte.Values[t*wte.Shape[1]+i]
+		}
+	}
+
+	return logits
+}
