@@ -56,3 +56,18 @@ func weightedAverage(weights []float32, values [][]float32) []float32 {
 	}
 	return sum
 }
+
+func computeLogits(last, wte tensor) tensor {
+	logits := tensor{
+		DType: "F32",
+		Values: make([]float32, wte.Shape[0]),
+		Shape: []int{wte.Shape[0]},
+	}
+	for t := 0; t < wte.Shape[0]; t++ {
+		for i, value := range last.Values {
+			logits.Values[t]+=value * wte.Values[t * wte.Shape[1] + i]
+		}
+	}
+
+	return logits
+}
