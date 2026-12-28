@@ -6,48 +6,55 @@ import (
 	"os"
 )
 
-func addTensors(a, b []float32) ([]float32, error) {
-	if len(a) != len(b) {
-		return nil, fmt.Errorf("Shape mismatch")
-	}
-
-	tensorLength := len(a)
-	resultTensor := make([]float32, tensorLength)
-	for i := 0; i < tensorLength; i++ {
-		resultTensor[i] = a[i] + b[i]
-	}
-
-	return resultTensor, nil
-}
-
-func embed(modelPath, idsPath string) ([][]float32, error) {
+func embed(modelPath, idsPath string) (tensor, error) {
 	tensors, err := loadTensors(modelPath)
 	if err != nil {
-		return nil, fmt.Errorf("Error reading tensors: %s\n", err)
-
+		return tensor{}, fmt.Errorf("Error loading tensors: %s\n", err)
 	}
 
 	// load token IDs
 	tokenIds, err := loadTokenIds(idsPath)
 	if err != nil {
-		return nil, fmt.Errorf("Error loading token ids: %s\n", err)
+		return tensor{}, fmt.Errorf("Error loading token ids: %s\n", err)
 	}
 
 	// Fetch each encoding
 	positionalEncodingTensor := tensors["wpe.weight"]
 	tokenEncodingTensor := tensors["wte.weight"]
 
-	embeddedRows := make([][]float32, len(tokenIds))
-	for i, row := range tokenIds {
-		peShape := positionalEncodingTensor.Shape
-		teShape := tokenEncodingTensor.Shape
-		teIndex := teShape[1] * row // find the token encoding in the tensor
-		peIndex := peShape[1] * i // position of the token is needed for positional encoding
+	peShape := positionalEncodingTensor.Shape
+	teShape := tokenEncodingTensor.Shape
+	if len(peShape) != 2 || len(teShape) != 2 || len(tokenIds) > peShape[0] {
+		return tensor{}, fmt.Errorf("invalid embedding dimensions")
+	}
 
-		embeddedRows[i], err = addTensors(tokenEncodingTensor.Values[teIndex:teIndex+teShape[1]], positionalEncodingTensor.Values[peIndex:peIndex+peShape[1]])
-		if err != nil {
-			return nil, fmt.Errorf("Error embedding row: %s\n", err)
+	embeddedRows := tensor{
+		DType:  "F32",
+		Shape:  []int{len(tokenIds), teShape[1]},
+		Values: make([]float32, len(tokenIds)*teShape[1]),
+	}
+	for i, row := range tokenIds {
+		if row < 0 || row >= teShape[0] {
+			return tensor{}, fmt.Errorf("invalid token id: %d", row)
 		}
+		teIndex := teShape[1] * row // find the token encoding in the tensor
+		peIndex := peShape[1] * i   // position of the token is needed for positional encoding
+
+		tokenRow := tensor{
+			DType:  tokenEncodingTensor.DType,
+			Shape:  teShape[1:],
+			Values: tokenEncodingTensor.Values[teIndex : teIndex+teShape[1]],
+		}
+		positionRow := tensor{
+			DType:  positionalEncodingTensor.DType,
+			Shape:  peShape[1:],
+			Values: positionalEncodingTensor.Values[peIndex : peIndex+peShape[1]],
+		}
+		embedding, err := tokenRow.addTensor(positionRow)
+		if err != nil {
+			return tensor{}, fmt.Errorf("Error embedding row: %s\n", err)
+		}
+		copy(embeddedRows.Values[i*teShape[1]:], embedding.Values)
 	}
 	return embeddedRows, nil
 }

@@ -33,10 +33,15 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error embedding output: %s\n", err)
 			os.Exit(1)
 		}
-		printJSON(wts)
+		printJSON(wts.rows())
 
 	case "attn":
-		attention()
+		output, err := attention(os.Args[2], os.Args[3], os.Args[4], os.Args[5])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error computing attention: %s\n", err)
+			os.Exit(1)
+		}
+		printJSON(output.rows())
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
