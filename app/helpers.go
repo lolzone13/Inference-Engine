@@ -54,3 +54,18 @@ func weightedAverage(weights []float32, values [][]float32) []float32 {
 	}
 	return sum
 }
+
+func findMax(arr []float32) (int, float32) {
+	idx := 0
+	max := arr[0]
+	for i, val := range arr {
+		if val > max {
+			max = val
+			idx = i
+		} else if val == max && idx > i {
+			idx = i
+		}
+	}
+
+	return idx, max
+}

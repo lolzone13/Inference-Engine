@@ -50,6 +50,22 @@ func loadInput(path string) (tensor, error) {
 	return tensorFromRows(input)
 }
 
+func loadToken(path string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+
+	var token struct {
+		Count int `json:"count"`
+	}
+	if err := json.Unmarshal(data, &token); err != nil {
+		return 0, err
+	}
+	return token.Count, nil
+
+}
+
 func loadLayerInputs(modelPath, configPath, inputPath string) (map[string]tensor, config, tensor, error) {
 	tensors, err := loadTensors(modelPath)
 	if err != nil {

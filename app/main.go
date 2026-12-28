@@ -118,6 +118,43 @@ func main() {
 		}
 		printJSON(output.Values)
 
+	case "generate":
+		// take inputs
+		tensors, err := loadTensors(os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		cfg, err := loadConfig(os.Args[3])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+
+		tokenIds, err := loadTokenIds(os.Args[4])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading token IDs: %s\n", err)
+			os.Exit(1)
+		}
+
+		count, err := loadToken(os.Args[5])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading counts: %s\n", err)
+			os.Exit(1)
+		}
+
+		promptLen := len(tokenIds)
+		for range count {
+			output, err := logits(tensors, cfg, tokenIds)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error computing logits: %s\n", err)
+				os.Exit(1)
+			}
+
+			id, _ := findMax(output.Values)
+			tokenIds = append(tokenIds, id)
+		}
+		printJSON(tokenIds[promptLen:])
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
 		os.Exit(1)
