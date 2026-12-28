@@ -137,21 +137,31 @@ func main() {
 			os.Exit(1)
 		}
 
-		count, err := loadToken(os.Args[5])
+		tokenConfig, err := loadToken(os.Args[5])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error loading counts: %s\n", err)
 			os.Exit(1)
 		}
 
 		promptLen := len(tokenIds)
-		for range count {
+		for range tokenConfig.Count {
 			output, err := logits(tensors, cfg, tokenIds)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error computing logits: %s\n", err)
 				os.Exit(1)
 			}
-
-			id, _ := findMax(output.Values)
+			// sample here
+			var id int
+			if tokenConfig.Temperature > 0 {
+				var r float64
+				if _, err := fmt.Fscan(os.Stdin, &r); err != nil {
+					fmt.Fprintf(os.Stderr, "Error reading sample: %s\n", err)
+					os.Exit(1)
+				}
+				id = topPSampling(tokenConfig.Top_p, tokenConfig.Temperature, output.Values, r)
+			} else {
+				id, _ = findMax(output.Values)
+			}
 			tokenIds = append(tokenIds, id)
 		}
 		printJSON(tokenIds[promptLen:])

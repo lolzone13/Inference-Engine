@@ -17,6 +17,12 @@ type config struct {
 	vocab_size  int
 }
 
+type tokenConfig struct {
+	Count       int     `json:"count"`
+	Temperature float32 `json:"temperature"`
+	Top_p       float32 `json:"top_p"`
+}
+
 func loadConfig(path string) (config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -50,20 +56,16 @@ func loadInput(path string) (tensor, error) {
 	return tensorFromRows(input)
 }
 
-func loadToken(path string) (int, error) {
+func loadToken(path string) (tokenConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, err
+		return tokenConfig{}, err
 	}
-
-	var token struct {
-		Count int `json:"count"`
+	cfg := tokenConfig{Top_p: 1}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return tokenConfig{}, err
 	}
-	if err := json.Unmarshal(data, &token); err != nil {
-		return 0, err
-	}
-	return token.Count, nil
-
+	return cfg, nil
 }
 
 func loadLayerInputs(modelPath, configPath, inputPath string) (map[string]tensor, config, tensor, error) {

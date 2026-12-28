@@ -44,6 +44,16 @@ tiny=examples/tiny
 
 Floating-point results are rounded here. The last two logits tie, so greedy decoding picks the lower ID, 1.
 
+## Sample instead of decoding greedily
+
+With only `count` in the token settings, `generate` picks the highest-scoring ID. To sample, set a positive `temperature` and optionally `top_p` (default 1). Supply one draw in [0, 1) per new token on standard input:
+
+```sh
+printf '0.6\n' | ./your_program.sh generate examples/tiny/model.safetensors examples/tiny/config.json examples/tiny/ids.json examples/tiny/sample.json
+```
+
+The example returns `[2]` because the draw selects the second of the two equally likely leading IDs.
+
 ## Inputs
 
 - `model.safetensors` contains the weights. Use `inspect` to see the tensor names and shapes. The loader supports F32 and I32.
