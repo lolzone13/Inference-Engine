@@ -35,6 +35,17 @@ func (a tensor) addTensor(b tensor) (tensor, error) {
 	return resultTensor, nil
 }
 
+// rows gives us the rows of a 2D tensor without copying the values.
+func (a tensor) rows() [][]float32 {
+	rows := make([][]float32, a.Shape[0])
+	cols := a.Shape[1]
+	for i := range rows {
+		rows[i] = a.Values[i*cols : (i+1)*cols]
+	}
+	return rows
+}
+
+
 func (a tensor) matMul(b tensor) (tensor, error) {
 	if len(a.Shape) != 2 || len(b.Shape) != 2 {
 		return tensor{}, fmt.Errorf("expected two matrices")
@@ -137,6 +148,16 @@ func (a tensor) scaleAndShift(weight, bias tensor) tensor {
 	return res
 }
 
+func (a tensor) gelu() tensor {
+	res := newTensor(a.Shape[0], a.Shape[1])
+	scale := math.Sqrt(2.0 / math.Pi)
+	for i, val := range a.Values {
+		x := float64(val)
+		res.Values[i] = float32(0.5 * x * (1 + math.Tanh(scale*(x+0.044715*x*x*x))))
+	}
+	return res
+}
+
 func tensorFromRows(rows [][]float32) (tensor, error) {
 	if len(rows) == 0 {
 		return tensor{DType: "F32", Shape: []int{0, 0}}, nil
@@ -152,14 +173,4 @@ func tensorFromRows(rows [][]float32) (tensor, error) {
 	}
 
 	return tensor{DType: "F32", Shape: []int{len(rows), cols}, Values: values}, nil
-}
-
-// rows gives us the rows of a 2D tensor without copying the values.
-func (t tensor) rows() [][]float32 {
-	rows := make([][]float32, t.Shape[0])
-	cols := t.Shape[1]
-	for i := range rows {
-		rows[i] = t.Values[i*cols : (i+1)*cols]
-	}
-	return rows
 }

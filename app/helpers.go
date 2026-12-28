@@ -45,6 +45,8 @@ func Softmax32(logits []float32) []float32 {
 	return probs
 }
 
+
+
 func weightedAverage(weights []float32, values [][]float32) []float32 {
 	sum := make([]float32, len(values[0]))
 	for i, weight := range weights {
