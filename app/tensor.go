@@ -45,7 +45,7 @@ func (a tensor) rows() [][]float32 {
 	return rows
 }
 
-
+// Improvement: This can be computed concurrently
 func (a tensor) matMul(b tensor) (tensor, error) {
 	if len(a.Shape) != 2 || len(b.Shape) != 2 {
 		return tensor{}, fmt.Errorf("expected two matrices")
@@ -69,12 +69,12 @@ func (a tensor) matMul(b tensor) (tensor, error) {
 	result := newTensor(rowA, colB)
 
 	// Multiply
-	for i := 0; i < rowA; i++ {
+	for i := range rowA {
 		resultRow := result.Values[i*colB : (i+1)*colB]
 		// swapping the inner two loops for perf
-		for k := 0; k < rowB; k++ {
+		for k := range rowB {
 			bRow := b.Values[k*colB : (k+1)*colB]
-			for j := 0; j < colB; j++ {
+			for j := range colB {
 				resultRow[j] += a.Values[i*colA+k] * bRow[j]
 			}
 		}
@@ -138,7 +138,7 @@ func (a tensor) scaleAndShift(weight, bias tensor) tensor {
 	c := a.Shape[1]
 
 	res := newTensor(r, c)
-	for i := 0; i < r; i++ {
+	for i := range r {
 		start, end := i*c, (i+1)*c
 
 		for j := start; j < end; j++ {

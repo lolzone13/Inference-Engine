@@ -7,10 +7,10 @@ import (
 	"os"
 )
 
-// Usage: your_program.sh <command> <arg1> <arg2> ...
+// Usage: run.sh <command> <arg1> <arg2> ...
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: your_program.sh <command> [<args>...]\n")
+		fmt.Fprintf(os.Stderr, "usage: run.sh <command> [<args>...]\n")
 		os.Exit(1)
 	}
 
@@ -30,7 +30,7 @@ func main() {
 		fmt.Println(string(encoded))
 	case "embed":
 		if len(os.Args) != 4 {
-			fmt.Fprintln(os.Stderr, "usage: your_program.sh embed model.safetensors ids.json")
+			fmt.Fprintln(os.Stderr, "usage: run.sh embed model.safetensors ids.json")
 			os.Exit(1)
 		}
 
@@ -53,7 +53,7 @@ func main() {
 
 	case "attn":
 		if len(os.Args) != 6 {
-			fmt.Fprintln(os.Stderr, "usage: your_program.sh attn model.safetensors config.json layer input.json")
+			fmt.Fprintln(os.Stderr, "usage: run.sh attn model.safetensors config.json layer input.json")
 			os.Exit(1)
 		}
 
@@ -72,7 +72,7 @@ func main() {
 
 	case "block":
 		if len(os.Args) != 6 {
-			fmt.Fprintln(os.Stderr, "usage: your_program.sh block model.safetensors config.json layer input.json")
+			fmt.Fprintln(os.Stderr, "usage: run.sh block model.safetensors config.json layer input.json")
 			os.Exit(1)
 		}
 
@@ -90,7 +90,7 @@ func main() {
 		printJSON(output.rows())
 	case "logits":
 		if len(os.Args) != 5 {
-			fmt.Fprintln(os.Stderr, "usage: your_program.sh logits model.safetensors config.json ids.json")
+			fmt.Fprintln(os.Stderr, "usage: run.sh logits model.safetensors config.json ids.json")
 			os.Exit(1)
 		}
 
@@ -110,7 +110,7 @@ func main() {
 
 	case "generate", "stream":
 		if len(os.Args) != 6 {
-			fmt.Fprintf(os.Stderr, "usage: your_program.sh %s model.safetensors config.json ids.json tokens.json\n", command)
+			fmt.Fprintf(os.Stderr, "usage: run.sh %s model.safetensors config.json ids.json tokens.json\n", command)
 			os.Exit(1)
 		}
 

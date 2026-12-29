@@ -7,7 +7,7 @@ A Go implementation of a GPT-2-style transformer that reads Safetensors weights 
 Install Go 1.26 or newer. From the repository root, run the included example:
 
 ```sh
-./your_program.sh generate examples/tiny/model.safetensors examples/tiny/config.json examples/tiny/ids.json examples/tiny/tokens.json
+./run.sh generate examples/tiny/model.safetensors examples/tiny/config.json examples/tiny/ids.json examples/tiny/tokens.json
 ```
 
 Expected output:
@@ -53,10 +53,29 @@ Floating-point results are rounded here. The last two logits tie, so greedy deco
 With only `count` in the token settings, `generate` picks the highest-scoring ID. To sample, set a positive `temperature` and optionally `top_p` (default 1). Supply one draw in [0, 1) per new token on standard input:
 
 ```sh
-printf '0.6\n' | ./your_program.sh generate examples/tiny/model.safetensors examples/tiny/config.json examples/tiny/ids.json examples/tiny/sample.json
+printf '0.6\n' | ./run.sh generate examples/tiny/model.safetensors examples/tiny/config.json examples/tiny/ids.json examples/tiny/sample.json
 ```
 
 The example returns `[2]` because the draw selects the second of the two equally likely leading IDs.
+
+## GPT-2 inference benchmarks
+
+Six-token generation took **304–434 ms** across five prompts, **1.46× faster** overall with parallel attention heads and logits. All token IDs and logits matched the sequential baseline.
+
+- **Hardware** — Apple M5 Pro, 15 logical CPUs, Go 1.26.4
+- **Model** — GPT-2 FP32, greedy decoding, KV cache, one request at a time
+- **Workers** — 12 for attention, 14 for logits
+- **Timing** — Median of five warm runs per prompt, excluding 439 ms for model loading
+
+Each pair shows sequential → parallel. Decode rates estimate the last five tokens per second after the first token.
+
+| Prompt | Input tokens | First token (ms) | Total (ms) | Decode (tokens/s) |
+| --- | ---: | ---: | ---: | ---: |
+| The capital of France is | 5 | 170 → 145 | 460 → 304 | 17.3 → 31.4 |
+| The quick brown fox jumps over | 6 | 201 → 174 | 494 → 333 | 17.0 → 31.4 |
+| Once upon a time, there was a | 8 | 260 → 234 | 561 → 395 | 16.6 → 31.0 |
+| The Earth revolves around the | 5 | 177 → 149 | 481 → 315 | 16.5 → 30.1 |
+| In the middle of the night, I heard | 9 | 297 → 270 | 604 → 434 | 16.3 → 30.6 |
 
 ## Inputs
 

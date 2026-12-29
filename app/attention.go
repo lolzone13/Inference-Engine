@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"math"
+	"sync"
 )
+
+const MAX_WORKERS_ATTENTION = 12
 
 func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
@@ -29,7 +32,7 @@ func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
 	// fill query
 	for i := range new_col_size {
-		for j := 0; j < num_row; j++ {
+		for j := range num_row {
 			query[j][i] = input_rows[j][i]
 			key[j][i] = input_rows[j][i+new_col_size]
 			value[j][i] = input_rows[j][i+2*new_col_size]
@@ -53,6 +56,7 @@ func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 	return queryT, keyT, valueT, nil
 }
 
+// Improvement: concurrency speedup
 func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 	num_tokens := query.Shape[0]
 	past_tokens := key.Shape[0] - num_tokens
@@ -64,8 +68,8 @@ func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 	sq_embed := float32(math.Sqrt(float64(n_embed)))
 	// one score for each token up to and including i
 	for i := range num_tokens { // query - this will be just 1 if we consider the latest token only
-		scores[i] = make([]float32, past_tokens + i + 1)
-		for j := range past_tokens + i+ 1 { // key over past tokens as well
+		scores[i] = make([]float32, past_tokens+i+1)
+		for j := range past_tokens + i + 1 { // key over past tokens as well
 			for k := range n_embed {
 				scores[i][j] += (queryT[i][k] * keyT[j][k]) / sq_embed
 			}
@@ -157,35 +161,57 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 	p_head := cfg.n_embd / cfg.n_head
 	output_all_heads := newTensor(num_tokens, cfg.n_embd)
 	outputRows := output_all_heads.rows()
-	for i := 0; i < cfg.n_head; i++ {
-		keys, values := keyR[i], valueR[i]
 
-		// cache key and value
-		if layerCache != nil {
-			layerCache[i].keys = append(layerCache[i].keys, keyR[i].rows()...)
-			layerCache[i].values = append(layerCache[i].values, valueR[i].rows()...)
+	// process attention heads concurrently
+	var wg sync.WaitGroup
+	workers := min(MAX_WORKERS_ATTENTION, cfg.n_head)
+	workerErrors := make([]error, workers)
+	for worker := range workers {
+		start_idx := worker * cfg.n_head / workers
+		end_idx := (worker + 1) * cfg.n_head / workers
+		wg.Go(func() {
+			var err error
+			for i := start_idx; i < end_idx; i++ {
+				keys, values := keyR[i], valueR[i]
 
-			// convert to tensor - perf improvement opportunity here
-			keys, err = tensorFromRows(layerCache[i].keys)
-			if err != nil {
-				return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
+				// cache key and value
+				if layerCache != nil {
+					layerCache[i].keys = append(layerCache[i].keys, keyR[i].rows()...)
+					layerCache[i].values = append(layerCache[i].values, valueR[i].rows()...)
+
+					// convert to tensor - perf improvement opportunity here
+					keys, err = tensorFromRows(layerCache[i].keys)
+					if err != nil {
+						workerErrors[worker] = err
+						return
+					}
+					values, err = tensorFromRows(layerCache[i].values)
+					if err != nil {
+						workerErrors[worker] = err
+						return
+					}
+				}
+
+				// self attention
+				scores, err := selfAttention(p_head, queryR[i], keys, values)
+				if err != nil {
+					workerErrors[worker] = err
+					return
+				}
+
+				// put the heads side by side for each token
+				start := i * p_head
+				for j, row := range scores.rows() {
+					copy(outputRows[j][start:start+p_head], row)
+				}
 			}
-			values, err = tensorFromRows(layerCache[i].values)
-			if err != nil {
-				return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
-			}
-		}
+		})
+	}
 
-		// self attention
-		scores, err := selfAttention(p_head, queryR[i], keys, values)
+	wg.Wait()
+	for _, err := range workerErrors {
 		if err != nil {
 			return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
-		}
-
-		// put the heads side by side for each token
-		start := i * p_head
-		for j, row := range scores.rows() {
-			copy(outputRows[j][start:start+p_head], row)
 		}
 	}
 

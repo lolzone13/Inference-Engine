@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"sync"
 )
+
+const MAX_WORKERS_LOGITS = 14
 
 func logits(tensors map[string]tensor, cfg config, tokenIds []int, cache [][]kvCache, pos_offset int) (tensor, error) {
 	if len(tokenIds) == 0 {
@@ -46,11 +49,22 @@ func computeLogits(last, wte tensor) tensor {
 		Values: make([]float32, wte.Shape[0]),
 		Shape:  []int{wte.Shape[0]},
 	}
-	for t := 0; t < wte.Shape[0]; t++ {
-		for i, value := range last.Values {
-			logits.Values[t] += value * wte.Values[t*wte.Shape[1]+i]
-		}
+
+	// concurrently assign logits
+	var wg sync.WaitGroup
+	workers := min(MAX_WORKERS_LOGITS, wte.Shape[0])
+	for worker := range workers {
+		start_idx := worker * wte.Shape[0] / workers
+		end_idx := (worker + 1) * wte.Shape[0] / workers
+		wg.Go(func() {
+			for t := start_idx; t < end_idx; t++ {
+				for i, value := range last.Values {
+					logits.Values[t] += value * wte.Values[t*wte.Shape[1]+i]
+				}
+			}
+		})
 	}
+	wg.Wait()
 
 	return logits
 }
