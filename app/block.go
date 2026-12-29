@@ -2,13 +2,13 @@ package main
 
 import "fmt"
 
-func block(tensors map[string]tensor, cfg config, layer string, input tensor) (tensor, error) {
+func block(tensors map[string]tensor, cfg config, layer string, input tensor, layerCache []kvCache) (tensor, error) {
 	// layer norm
 	postNorm := input.layerNorm()
 	scaledAndShifted := postNorm.scaleAndShift(tensors["h."+layer+".ln_1.weight"], tensors["h."+layer+".ln_1.bias"])
 
 	// attention
-	attention_output, err := attention(tensors, cfg, layer, scaledAndShifted)
+	attention_output, err := attention(tensors, cfg, layer, scaledAndShifted, layerCache)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Error computing attention: %w", err)
 	}

@@ -43,7 +43,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error loading token IDs: %s\n", err)
 			os.Exit(1)
 		}
-		wts, err := embed(tensors, tokenIds)
+		wts, err := embed(tensors, tokenIds, 0)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error embedding output: %s\n", err)
 			os.Exit(1)
@@ -62,7 +62,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		output, err := attention(tensors, cfg, os.Args[4], input)
+		output, err := attention(tensors, cfg, os.Args[4], input, nil)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error computing attention: %s\n", err)
 			os.Exit(1)
@@ -81,7 +81,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		output, err := block(tensors, cfg, os.Args[4], input)
+		output, err := block(tensors, cfg, os.Args[4], input, nil)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error computing block: %s\n", err)
 			os.Exit(1)
@@ -111,7 +111,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		output, err := logits(tensors, cfg, tokenIds)
+		output, err := logits(tensors, cfg, tokenIds, nil, 0)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error computing logits: %s\n", err)
 			os.Exit(1)
@@ -119,6 +119,11 @@ func main() {
 		printJSON(output.Values)
 
 	case "generate":
+		if len(os.Args) != 6 {
+			fmt.Fprintln(os.Stderr, "usage: your_program.sh generate model.safetensors config.json ids.json tokens.json")
+			os.Exit(1)
+		}
+
 		// take inputs
 		tensors, err := loadTensors(os.Args[2])
 		if err != nil {
@@ -143,26 +148,27 @@ func main() {
 			os.Exit(1)
 		}
 
+		// initialize kv cache
+		cache := initializeCache(cfg.n_layer, cfg.n_head)
+
 		promptLen := len(tokenIds)
+		// run the prompt once, then only pass the last token
+		input := tokenIds
 		for range tokenConfig.Count {
-			output, err := logits(tensors, cfg, tokenIds)
+			pos_offset := len(tokenIds) - len(input)
+			output, err := logits(tensors, cfg, input, cache, pos_offset)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error computing logits: %s\n", err)
 				os.Exit(1)
 			}
-			// sample here
-			var id int
-			if tokenConfig.Temperature > 0 {
-				var r float64
-				if _, err := fmt.Fscan(os.Stdin, &r); err != nil {
-					fmt.Fprintf(os.Stderr, "Error reading sample: %s\n", err)
-					os.Exit(1)
-				}
-				id = topPSampling(tokenConfig.Top_p, tokenConfig.Temperature, output.Values, r)
-			} else {
-				id, _ = findMax(output.Values)
+			id, err := sampleToken(tokenConfig, output.Values, os.Stdin)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
 			}
 			tokenIds = append(tokenIds, id)
+
+			input = tokenIds[len(tokenIds)-1:]
 		}
 		printJSON(tokenIds[promptLen:])
 	default:

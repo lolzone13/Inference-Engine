@@ -2,14 +2,14 @@ package main
 
 import "fmt"
 
-func embed(tensors map[string]tensor, tokenIds []int) (tensor, error) {
+func embed(tensors map[string]tensor, tokenIds []int, pos_offset int) (tensor, error) {
 	// Fetch each encoding
 	positionalEncodingTensor := tensors["wpe.weight"]
 	tokenEncodingTensor := tensors["wte.weight"]
 
 	peShape := positionalEncodingTensor.Shape
 	teShape := tokenEncodingTensor.Shape
-	if len(peShape) != 2 || len(teShape) != 2 || len(tokenIds) > peShape[0] {
+	if len(peShape) != 2 || len(teShape) != 2 || pos_offset < 0 || pos_offset > peShape[0]-len(tokenIds) {
 		return tensor{}, fmt.Errorf("invalid embedding dimensions")
 	}
 
@@ -18,8 +18,8 @@ func embed(tensors map[string]tensor, tokenIds []int) (tensor, error) {
 		if row < 0 || row >= teShape[0] {
 			return tensor{}, fmt.Errorf("invalid token id: %d", row)
 		}
-		teIndex := teShape[1] * row // find the token encoding in the tensor
-		peIndex := peShape[1] * i   // position of the token is needed for positional encoding
+		teIndex := teShape[1] * row              // find the token encoding in the tensor
+		peIndex := peShape[1] * (i + pos_offset) // position of the token is needed for positional encoding
 
 		tokenRow := tensor{
 			DType:  tokenEncodingTensor.DType,

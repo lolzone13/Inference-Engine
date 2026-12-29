@@ -5,20 +5,24 @@ import (
 	"strconv"
 )
 
-func logits(tensors map[string]tensor, cfg config, tokenIds []int) (tensor, error) {
+func logits(tensors map[string]tensor, cfg config, tokenIds []int, cache [][]kvCache, pos_offset int) (tensor, error) {
 	if len(tokenIds) == 0 {
 		return tensor{}, fmt.Errorf("logits requires at least one token")
 	}
 
 	// compute embed
-	rows, err := embed(tensors, tokenIds)
+	rows, err := embed(tensors, tokenIds, pos_offset)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Error embedding output: %w", err)
 	}
 
 	// run each block in order
 	for i := 0; i < cfg.n_layer; i++ {
-		rows, err = block(tensors, cfg, strconv.Itoa(i), rows)
+		var layerCache []kvCache
+		if cache != nil {
+			layerCache = cache[i]
+		}
+		rows, err = block(tensors, cfg, strconv.Itoa(i), rows, layerCache)
 		if err != nil {
 			return tensor{}, fmt.Errorf("Error computing block %d: %w", i, err)
 		}

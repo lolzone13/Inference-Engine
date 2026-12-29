@@ -55,6 +55,7 @@ func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
 func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 	num_tokens := query.Shape[0]
+	past_tokens := key.Shape[0] - num_tokens
 	scores := make([][]float32, num_tokens)
 
 	queryT := query.rows()
@@ -62,11 +63,10 @@ func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 
 	sq_embed := float32(math.Sqrt(float64(n_embed)))
 	// one score for each token up to and including i
-	for i := 0; i < num_tokens; i++ { // query
-		scores[i] = make([]float32, i+1)
-		for j := 0; j <= i; j++ { // key
-
-			for k := 0; k < n_embed; k++ {
+	for i := range num_tokens { // query - this will be just 1 if we consider the latest token only
+		scores[i] = make([]float32, past_tokens + i + 1)
+		for j := range past_tokens + i+ 1 { // key over past tokens as well
+			for k := range n_embed {
 				scores[i][j] += (queryT[i][k] * keyT[j][k]) / sq_embed
 			}
 		}
@@ -80,8 +80,10 @@ func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 	// weighted Average with rows
 	valueT := values.rows()
 	res := make([][]float32, num_tokens)
+
+	// for single token decoding i < 1, so it only runs once
 	for i, weights := range scores {
-		res[i] = weightedAverage(weights, valueT[:i+1])
+		res[i] = weightedAverage(weights, valueT[:len(weights)])
 	}
 
 	resT, err := tensorFromRows(res)
@@ -125,7 +127,7 @@ func splitQKV(query, key, value tensor, n_embed, n_head int) ([]tensor, []tensor
 	return queryR, keyR, valueR, nil
 }
 
-func attention(tensors map[string]tensor, cfg config, layerStr string, inputTensor tensor) (tensor, error) {
+func attention(tensors map[string]tensor, cfg config, layerStr string, inputTensor tensor, layerCache []kvCache) (tensor, error) {
 	num_tokens := inputTensor.Shape[0]
 
 	// generate q,k,v
@@ -156,7 +158,26 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 	output_all_heads := newTensor(num_tokens, cfg.n_embd)
 	outputRows := output_all_heads.rows()
 	for i := 0; i < cfg.n_head; i++ {
-		scores, err := selfAttention(p_head, queryR[i], keyR[i], valueR[i])
+		keys, values := keyR[i], valueR[i]
+
+		// cache key and value
+		if layerCache != nil {
+			layerCache[i].keys = append(layerCache[i].keys, keyR[i].rows()...)
+			layerCache[i].values = append(layerCache[i].values, valueR[i].rows()...)
+
+			// convert to tensor
+			keys, err = tensorFromRows(layerCache[i].keys)
+			if err != nil {
+				return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
+			}
+			values, err = tensorFromRows(layerCache[i].values)
+			if err != nil {
+				return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
+			}
+		}
+
+		// self attention
+		scores, err := selfAttention(p_head, queryR[i], keys, values)
 		if err != nil {
 			return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
 		}
