@@ -35,8 +35,7 @@ go.work.sum
 # .idea/
 # .vscode/
 
-# Local models and challenge files
+# Local models and lessons
 /assets/
-/.codecrafters/
-/codecrafters.yml
+/lessons/
 .DS_Store

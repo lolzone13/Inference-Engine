@@ -21,14 +21,14 @@ func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
 	input_rows := input.rows()
 
-	for j := 0; j < num_row; j++ {
+	for j := range num_row {
 		query[j] = make([]float32, new_col_size)
 		key[j] = make([]float32, new_col_size)
 		value[j] = make([]float32, new_col_size)
 	}
 
 	// fill query
-	for i := 0; i < new_col_size; i++ {
+	for i := range new_col_size {
 		for j := 0; j < num_row; j++ {
 			query[j][i] = input_rows[j][i]
 			key[j][i] = input_rows[j][i+new_col_size]
@@ -73,7 +73,7 @@ func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 	}
 
 	// softmax
-	for i := 0; i < num_tokens; i++ {
+	for i := range num_tokens {
 		scores[i] = Softmax32(scores[i])
 	}
 
@@ -109,13 +109,13 @@ func splitQKV(query, key, value tensor, n_embed, n_head int) ([]tensor, []tensor
 	valueR := make([]tensor, n_head)
 
 	p_head := n_embed / n_head
-	for i := 0; i < n_head; i++ {
+	for i := range n_head {
 		start_idx := i * p_head
 		queryR[i] = newTensor(n_tokens, p_head)
 		keyR[i] = newTensor(n_tokens, p_head)
 		valueR[i] = newTensor(n_tokens, p_head)
 
-		for j := 0; j < n_tokens; j++ {
+		for j := range n_tokens {
 			start := j*n_embed + start_idx
 			end := start + p_head
 			copy(queryR[i].Values[j*p_head:], query.Values[start:end])
@@ -165,7 +165,7 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 			layerCache[i].keys = append(layerCache[i].keys, keyR[i].rows()...)
 			layerCache[i].values = append(layerCache[i].values, valueR[i].rows()...)
 
-			// convert to tensor
+			// convert to tensor - perf improvement opportunity here
 			keys, err = tensorFromRows(layerCache[i].keys)
 			if err != nil {
 				return tensor{}, fmt.Errorf("Failed to compute attention: %w", err)
@@ -191,4 +191,14 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 
 	// multiply by c_proj.weight and add c_proj.bias
 	return output_all_heads.project(proj_wt, proj_b)
+}
+
+func weightedAverage(weights []float32, values [][]float32) []float32 {
+	sum := make([]float32, len(values[0]))
+	for i, weight := range weights {
+		for j, val := range values[i] {
+			sum[j] += weight * val
+		}
+	}
+	return sum
 }

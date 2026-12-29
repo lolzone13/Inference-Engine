@@ -68,20 +68,40 @@ func loadToken(path string) (tokenConfig, error) {
 	return cfg, nil
 }
 
-func loadLayerInputs(modelPath, configPath, inputPath string) (map[string]tensor, config, tensor, error) {
+func loadModel(modelPath, configPath string) (map[string]tensor, config, error) {
 	tensors, err := loadTensors(modelPath)
 	if err != nil {
-		return nil, config{}, tensor{}, fmt.Errorf("Error loading tensors: %w", err)
+		return nil, config{}, fmt.Errorf("Error loading tensors: %w", err)
 	}
 	cfg, err := loadConfig(configPath)
 	if err != nil {
-		return nil, config{}, tensor{}, fmt.Errorf("Error loading config: %w", err)
+		return nil, config{}, fmt.Errorf("Error loading config: %w", err)
+	}
+	return tensors, cfg, nil
+}
+
+func loadLayerInputs(modelPath, configPath, inputPath string) (map[string]tensor, config, tensor, error) {
+	tensors, cfg, err := loadModel(modelPath, configPath)
+	if err != nil {
+		return nil, config{}, tensor{}, err
 	}
 	input, err := loadInput(inputPath)
 	if err != nil {
 		return nil, config{}, tensor{}, fmt.Errorf("Error loading input: %w", err)
 	}
 	return tensors, cfg, input, nil
+}
+
+func loadTokenInputs(modelPath, configPath, idsPath string) (map[string]tensor, config, []int, error) {
+	tensors, cfg, err := loadModel(modelPath, configPath)
+	if err != nil {
+		return nil, config{}, nil, err
+	}
+	tokenIds, err := loadTokenIds(idsPath)
+	if err != nil {
+		return nil, config{}, nil, fmt.Errorf("Error loading token IDs: %w", err)
+	}
+	return tensors, cfg, tokenIds, nil
 }
 
 func loadTokenIds(path string) ([]int, error) {

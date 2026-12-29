@@ -1,6 +1,6 @@
 # Inference Engine
 
-A Go implementation of a GPT-2-style transformer that reads Safetensors weights and generates token IDs using greedy decoding. It uses only the Go standard library.
+A Go implementation of a GPT-2-style transformer that reads Safetensors weights and generates token IDs using greedy decoding or top-p sampling. It uses only the Go standard library.
 
 ## Quick start
 
@@ -20,7 +20,7 @@ The prompt is `[0,1]`. The output contains only the three new token IDs. The bun
 
 ## Run each step
 
-Build once and use the same executable for all six commands:
+Build once and use the same executable for all seven commands:
 
 ```sh
 go build -o inference-engine ./app
@@ -31,6 +31,7 @@ tiny=examples/tiny
 ./inference-engine block "$tiny/model.safetensors" "$tiny/config.json" 0 "$tiny/input.json"
 ./inference-engine logits "$tiny/model.safetensors" "$tiny/config.json" "$tiny/ids.json"
 ./inference-engine generate "$tiny/model.safetensors" "$tiny/config.json" "$tiny/ids.json" "$tiny/tokens.json"
+./inference-engine stream "$tiny/model.safetensors" "$tiny/config.json" "$tiny/ids.json" "$tiny/tokens.json"
 ```
 
 | Command | Expected result |
@@ -41,6 +42,9 @@ tiny=examples/tiny
 | `block` | `[[2.84117,-1.15879],[-1.04716,2.72955]]` |
 | `logits` | `[-0.999999,0.999999,0.999999]` |
 | `generate` | `[1,1,1]` |
+| `stream` | Three lines, each containing `1` |
+
+Use `stream` to receive each new token ID as soon as the engine selects it. Both commands accept the same sampling settings.
 
 Floating-point results are rounded here. The last two logits tie, so greedy decoding picks the lower ID, 1.
 

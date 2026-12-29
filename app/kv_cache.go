@@ -8,7 +8,7 @@ type kvCache struct {
 func initializeCache(n_layer, n_head int) [][]kvCache {
 	cache := make([][]kvCache, n_layer)
 
-	for i:=0; i<n_layer; i++ {
+	for i:=range n_layer {
 		cache[i] = make([]kvCache, n_head)
 	}
 

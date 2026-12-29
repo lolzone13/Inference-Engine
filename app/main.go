@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -94,20 +95,9 @@ func main() {
 		}
 
 		// take inputs
-		tensors, err := loadTensors(os.Args[2])
+		tensors, cfg, tokenIds, err := loadTokenInputs(os.Args[2], os.Args[3], os.Args[4])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		cfg, err := loadConfig(os.Args[3])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-
-		tokenIds, err := loadTokenIds(os.Args[4])
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error loading token IDs: %s\n", err)
 			os.Exit(1)
 		}
 
@@ -118,27 +108,16 @@ func main() {
 		}
 		printJSON(output.Values)
 
-	case "generate":
+	case "generate", "stream":
 		if len(os.Args) != 6 {
-			fmt.Fprintln(os.Stderr, "usage: your_program.sh generate model.safetensors config.json ids.json tokens.json")
+			fmt.Fprintf(os.Stderr, "usage: your_program.sh %s model.safetensors config.json ids.json tokens.json\n", command)
 			os.Exit(1)
 		}
 
 		// take inputs
-		tensors, err := loadTensors(os.Args[2])
+		tensors, cfg, tokenIds, err := loadTokenInputs(os.Args[2], os.Args[3], os.Args[4])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		cfg, err := loadConfig(os.Args[3])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-
-		tokenIds, err := loadTokenIds(os.Args[4])
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error loading token IDs: %s\n", err)
 			os.Exit(1)
 		}
 
@@ -148,31 +127,32 @@ func main() {
 			os.Exit(1)
 		}
 
-		// initialize kv cache
-		cache := initializeCache(cfg.n_layer, cfg.n_head)
-
-		promptLen := len(tokenIds)
-		// run the prompt once, then only pass the last token
-		input := tokenIds
-		for range tokenConfig.Count {
-			pos_offset := len(tokenIds) - len(input)
-			output, err := logits(tensors, cfg, input, cache, pos_offset)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error computing logits: %s\n", err)
-				os.Exit(1)
+		generated := []int{}
+		emit := func(id int) error {
+			if command == "stream" {
+				// print out streaming stuff
+				_, err := fmt.Fprintln(os.Stdout, id)
+				return err
 			}
-			id, err := sampleToken(tokenConfig, output.Values, os.Stdin)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
-			}
-			tokenIds = append(tokenIds, id)
-
-			input = tokenIds[len(tokenIds)-1:]
+			generated = append(generated, id)
+			return nil
 		}
-		printJSON(tokenIds[promptLen:])
+		if err := generate(context.Background(), tensors, cfg, tokenIds, tokenConfig, os.Stdin, emit); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if command == "generate" {
+			printJSON(generated)
+		}
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command %s\n", command)
+		os.Exit(1)
+	}
+}
+
+func printJSON(value any) {
+	if err := json.NewEncoder(os.Stdout).Encode(value); err != nil {
+		fmt.Fprintf(os.Stderr, "Error printing JSON: %s\n", err)
 		os.Exit(1)
 	}
 }
