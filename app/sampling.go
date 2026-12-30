@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"slices"
 )
 
@@ -14,7 +15,9 @@ func sampleToken(cfg tokenConfig, logits []float32, input io.Reader) (int, error
 	}
 
 	var r float64
-	if _, err := fmt.Fscan(input, &r); err != nil {
+	if input == nil {
+		r = rand.Float64()
+	} else if _, err := fmt.Fscan(input, &r); err != nil {
 		return 0, fmt.Errorf("Error reading sample: %w", err)
 	}
 	return topPSampling(cfg.Top_p, cfg.Temperature, logits, r), nil
