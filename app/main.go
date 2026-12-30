@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 )
 
@@ -151,16 +150,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		// take inputs
-		tensors, cfg, err := loadModel(os.Args[2], os.Args[3])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-
-		http.HandleFunc("/generate", newSSEHandler(cfg, tensors))
-		fmt.Println("server is running on", os.Args[4])
-		if err := http.ListenAndServe(os.Args[4], nil); err != nil {
+		if err := serve(os.Args[2], os.Args[3], os.Args[4]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

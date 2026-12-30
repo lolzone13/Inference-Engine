@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-2 Playground</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: dark }
+body { margin: 0; color: #eef2fa; font: 16px system-ui, sans-serif; background: #101319 }
+main { max-width: 1100px; margin: 7vh auto; padding: 0 24px }
+header, .row, .controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap }
+header, .row { justify-content: space-between }
+h1 { font-size: clamp(32px, 5vw, 48px); letter-spacing: -.05em; margin: 0 }
+header a, small, #status { color: #a9b6ca; font-size: 14px }
+header a { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; min-height: 44px }
+header a:hover, header a:focus-visible { color: #a4c8ff; text-decoration: underline }
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 36px 0 24px }
+.row { margin-bottom: 12px; font-weight: 600 }
+small { font-weight: 400 }
+textarea, output, input, button { border: 1px solid #354052; border-radius: 10px; background: #191e28; color: inherit; font: inherit }
+textarea:focus, input:focus, button:focus-visible { outline: 2px solid #8bbaff; outline-offset: 2px }
+textarea, output { display: block; width: 100%; height: 300px; padding: 20px; font: 18px/1.65 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto }
+textarea { resize: vertical }
+output { background: #151a23 }
+.controls label { display: grid; gap: 6px; font-size: 14px; font-weight: 500 }
+input { width: 106px; padding: 10px }
+button { margin-left: auto; padding: 12px 32px; background: #a4c8ff; color: #101c30; font-weight: 600; cursor: pointer; align-self: end }
+button:disabled { opacity: .5; cursor: wait }
+#status { min-height: 1.5em }
+footer { margin-top: 32px; text-align: center; color: #a9b6ca; font-size: 14px }
+footer a { color: #a4c8ff; text-underline-offset: 3px }
+@media (max-width: 700px) {
+  main { margin: 24px auto; padding: 0 16px }
+  header { gap: 4px }
+  .panels { grid-template-columns: minmax(0, 1fr); margin: 24px 0 18px; gap: 18px }
+  textarea, output { height: 155px; padding: 14px; font-size: 16px }
+  .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+  .controls label { font-size: 13px }
+  input { width: 100%; min-width: 0; font-size: 16px; min-height: 44px }
+  button { grid-column: 1 / -1; min-height: 48px }
+  button { width: 100% }
+}
+</style>
+<main>
+  <header>
+    <h1>GPT-2 Playground</h1>
+    <a href="https://github.com/lolzone13/Inference-Engine" aria-label="Inference Engine on GitHub">
+      <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.49-2.7-.94-2.7-.94-.36-.93-.89-1.18-.89-1.18-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49v2.21c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/>
+      </svg>
+      Inference Engine
+    </a>
+  </header>
+  <form id="form" novalidate>
+    <div class="panels">
+      <section>
+        <div class="row"><label for="prompt">Prompt</label><small id="inputCount"></small></div>
+        <textarea id="prompt" required spellcheck="false">The capital of France is</textarea>
+      </section>
+      <section>
+        <div class="row">Completion <small id="outputCount">0 tokens</small></div>
+        <output id="result" aria-label="Completion"></output>
+      </section>
+    </div>
+    <div class="controls">
+      <label>Max tokens<input id="count" type="number" min="1" max="1024" value="32" required></label>
+      <label>Temperature<input id="temperature" type="number" min="0" step="any" value="0.8" required></label>
+      <label>Top-p<input id="topP" type="number" min="0" max="1" step="any" value="0.9" required></label>
+      <button id="action" disabled>Generate</button>
+    </div>
+    <p id="status" role="status">Loading tokenizer…</p>
+  </form>
+  <footer>Built by <a href="https://github.com/lolzone13">lolzone13</a></footer>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const promptBox = byId("prompt"), result = byId("result"), action = byId("action")
+const statusLine = byId("status")
+const tokenCount = n => n + (n === 1 ? " token" : " tokens")
+let tokenizer, controller
+
+function gpt2({vocab, merges}) {
+  // GPT-2 maps bytes to printable Unicode characters before applying BPE.
+  const chars = Array.from({length: 256}, (_, i) => i)
+  let next = 256
+  const alphabet = chars.map(i => String.fromCharCode(
+    (i >= 33 && i <= 126) || (i >= 161 && i <= 172) || i >= 174 ? i : next++
+  ))
+  const bytes = new Map(alphabet.map((char, i) => [char, i]))
+  const ranks = new Map(merges.map((pair, i) => [pair, i]))
+  const pieces = []
+  for (const [piece, id] of Object.entries(vocab)) pieces[id] = piece
+  const encoder = new TextEncoder()
+  const words = /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu
+  function encode(text) {
+    const ids = []
+    for (const word of text.match(words) || []) {
+      let parts = Array.from(encoder.encode(word), b => alphabet[b])
+      while (parts.length > 1) {
+        let best = Infinity, pair
+        for (let i = 1; i < parts.length; i++) {
+          const key = parts[i-1] + " " + parts[i]
+          const rank = ranks.get(key)
+          if (rank < best) { best = rank; pair = key }
+        }
+        if (!pair) break
+        const merged = []
+        for (let i = 0; i < parts.length; i++) {
+          if (parts[i] + " " + parts[i+1] === pair) merged.push(parts[i] + parts[++i])
+          else merged.push(parts[i])
+        }
+        parts = merged
+      }
+      for (const part of parts) ids.push(vocab[part])
+    }
+    return ids
+  }
+  function decode(id, decoder) {
+    const piece = pieces[id]
+    if (piece === undefined) throw Error("Unknown token ID")
+    return decoder.decode(Uint8Array.from(piece, c => bytes.get(c)), {stream: true})
+  }
+  return {encode, decode}
+}
+
+function validate() {
+  const ids = tokenizer.encode(promptBox.value)
+  const count = byId("count"), temperature = byId("temperature"), topP = byId("topP")
+  const available = 1024 - ids.length + 1
+  byId("inputCount").textContent = tokenCount(ids.length)
+  count.max = Math.max(1, available)
+  let error = ""
+  if (!promptBox.value.trim()) error = "Enter a prompt."
+  else if (available < 1) error = "Shorten the prompt to 1,024 tokens or fewer."
+  else if (!count.validity.valid) error = "Max tokens must be a whole number from 1 to " + available + "."
+  else if (!temperature.validity.valid || !Number.isFinite(Math.fround(temperature.valueAsNumber))) {
+    error = "Temperature must be a finite number of 0 or greater."
+  } else if (!topP.validity.valid || Math.fround(topP.valueAsNumber) <= 0) {
+    error = "Top-p must be greater than 0 and at most 1."
+  }
+  statusLine.textContent = error || tokenCount(available) + " available for generation"
+  action.disabled = Boolean(error)
+  return error ? null : ids
+}
+fetch("/tokenizer.json").then(response => {
+  if (!response.ok) throw Error("Missing assets/tokenizer.json")
+  return response.json()
+}).then(data => {
+  tokenizer = gpt2(data.model)
+  byId("form").addEventListener("input", () => { if (!controller) validate() })
+  validate()
+}).catch(error => { statusLine.textContent = error.message })
+
+byId("form").addEventListener("submit", async event => {
+  event.preventDefault()
+  if (controller) { controller.abort(); return }
+  if (!tokenizer) return
+  const ids = validate()
+  if (!ids) return
+  const count = byId("count").valueAsNumber
+  controller = new AbortController()
+  action.textContent = "Stop"
+  for (const field of document.querySelectorAll("textarea, input")) field.readOnly = true
+  result.textContent = ""
+  let generated = 0
+  byId("outputCount").textContent = tokenCount(0)
+  statusLine.textContent = "Generating…"
+  const decoder = new TextDecoder()
+  try {
+    const response = await fetch("/generate", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ids, count, temperature: byId("temperature").valueAsNumber, top_p: byId("topP").valueAsNumber}),
+      signal: controller.signal
+    })
+    if (!response.ok) throw Error(await response.text())
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let pending = ""
+    while (true) {
+      const {done, value} = await reader.read()
+      if (done) break
+      pending += value
+      const lines = pending.split("\n")
+      pending = lines.pop()
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue
+        result.textContent += tokenizer.decode(Number(line.slice(6)), decoder)
+        byId("outputCount").textContent = tokenCount(++generated)
+        result.scrollTop = result.scrollHeight
+      }
+    }
+    result.textContent += decoder.decode()
+    statusLine.textContent = generated === count ? "" : "Stream ended early."
+  } catch (error) {
+    statusLine.textContent = controller.signal.aborted ? "Stopped" : error.message
+  } finally {
+    action.textContent = "Generate"
+    for (const field of document.querySelectorAll("textarea, input")) field.readOnly = false
+    controller = null
+  }
+})
+</script>
+</html>

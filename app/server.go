@@ -14,6 +14,25 @@ type responseBody struct {
 	Top_p       float32 `json:"top_p"`
 }
 
+func serve(modelPath, configPath, address string) error {
+	tensors, cfg, err := loadModel(modelPath, configPath)
+	if err != nil {
+		return err
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/generate", newSSEHandler(cfg, tensors))
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "web/index.html")
+	})
+	mux.HandleFunc("GET /tokenizer.json", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "assets/tokenizer.json")
+	})
+
+	fmt.Println("server is running on", address)
+	return http.ListenAndServe(address, mux)
+}
+
 func newSSEHandler(cfg config, tensors map[string]tensor) http.HandlerFunc {
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +70,8 @@ func newSSEHandler(cfg config, tensors map[string]tensor) http.HandlerFunc {
 				return
 			}
 		}
+
+		fmt.Printf("Processing request from IP: %s, of size %d\n", r.RemoteAddr, r.ContentLength)
 
 		// Set http headers required for SSE
 		w.Header().Set("Content-Type", "text/event-stream")
