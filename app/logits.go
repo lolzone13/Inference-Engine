@@ -8,7 +8,13 @@ import (
 
 const MAX_WORKERS_LOGITS = 14
 
-func logits(tensors map[string]tensor, cfg config, tokenIds []int, cache [][]kvCache, pos_offset int) (tensor, error) {
+func logits(
+	tensors map[string]tensor,
+	cfg config,
+	tokenIds []int,
+	cache [][]kvCache,
+	pos_offset int,
+) (tensor, error) {
 	if len(tokenIds) == 0 {
 		return tensor{}, fmt.Errorf("logits requires at least one token")
 	}
@@ -37,7 +43,8 @@ func logits(tensors map[string]tensor, cfg config, tokenIds []int, cache [][]kvC
 		Shape:  []int{1, rows.Shape[1]},
 		Values: rows.rows()[rows.Shape[0]-1],
 	}
-	last := last_row.layerNorm().scaleAndShift(tensors["ln_f.weight"], tensors["ln_f.bias"])
+	last := last_row.layerNorm().
+		scaleAndShift(tensors["ln_f.weight"], tensors["ln_f.bias"])
 
 	// logit[t] = dot(last, row t of wte.weight)
 	return computeLogits(last, tensors["wte.weight"]), nil

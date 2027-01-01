@@ -27,7 +27,11 @@ func (a tensor) addTensor(b tensor) (tensor, error) {
 	}
 
 	tensorLength := len(a.Values)
-	resultTensor := tensor{DType: "F32", Shape: a.Shape, Values: make([]float32, tensorLength)}
+	resultTensor := tensor{
+		DType:  "F32",
+		Shape:  a.Shape,
+		Values: make([]float32, tensorLength),
+	}
 	for i := 0; i < tensorLength; i++ {
 		resultTensor.Values[i] = a.Values[i] + b.Values[i]
 	}
@@ -88,7 +92,8 @@ func (a tensor) project(weight, bias tensor) (tensor, error) {
 		return tensor{}, err
 	}
 
-	if len(bias.Shape) != 1 || bias.Shape[0] != result.Shape[1] || len(bias.Values) != result.Shape[1] {
+	if len(bias.Shape) != 1 || bias.Shape[0] != result.Shape[1] ||
+		len(bias.Values) != result.Shape[1] {
 		return tensor{}, fmt.Errorf("Shape mismatch")
 	}
 
@@ -142,7 +147,7 @@ func (a tensor) scaleAndShift(weight, bias tensor) tensor {
 		start, end := i*c, (i+1)*c
 
 		for j := start; j < end; j++ {
-			res.Values[j] = a.Values[j] * weight.Values[j-start] + bias.Values[j-start]
+			res.Values[j] = a.Values[j]*weight.Values[j-start] + bias.Values[j-start]
 		}
 	}
 	return res
@@ -153,7 +158,9 @@ func (a tensor) gelu() tensor {
 	scale := math.Sqrt(2.0 / math.Pi)
 	for i, val := range a.Values {
 		x := float64(val)
-		res.Values[i] = float32(0.5 * x * (1 + math.Tanh(scale*(x+0.044715*x*x*x))))
+		res.Values[i] = float32(
+			0.5 * x * (1 + math.Tanh(scale*(x+0.044715*x*x*x))),
+		)
 	}
 	return res
 }
@@ -167,12 +174,21 @@ func tensorFromRows(rows [][]float32) (tensor, error) {
 	values := make([]float32, 0, len(rows)*cols)
 	for i, row := range rows {
 		if len(row) != cols {
-			return tensor{}, fmt.Errorf("row %d has %d columns, expected %d", i, len(row), cols)
+			return tensor{}, fmt.Errorf(
+				"row %d has %d columns, expected %d",
+				i,
+				len(row),
+				cols,
+			)
 		}
 		values = append(values, row...)
 	}
 
-	return tensor{DType: "F32", Shape: []int{len(rows), cols}, Values: values}, nil
+	return tensor{
+		DType:  "F32",
+		Shape:  []int{len(rows), cols},
+		Values: values,
+	}, nil
 }
 
 func Softmax32(logits []float32) []float32 {

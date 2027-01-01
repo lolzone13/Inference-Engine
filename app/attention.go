@@ -41,17 +41,26 @@ func generateQKV(input tensor) (tensor, tensor, tensor, error) {
 
 	queryT, err := tensorFromRows(query)
 	if err != nil {
-		return tensor{}, tensor{}, tensor{}, fmt.Errorf("Processing error: %s\n", err)
+		return tensor{}, tensor{}, tensor{}, fmt.Errorf(
+			"Processing error: %s\n",
+			err,
+		)
 	}
 
 	keyT, err := tensorFromRows(key)
 	if err != nil {
-		return tensor{}, tensor{}, tensor{}, fmt.Errorf("Processing error: %s\n", err)
+		return tensor{}, tensor{}, tensor{}, fmt.Errorf(
+			"Processing error: %s\n",
+			err,
+		)
 	}
 
 	valueT, err := tensorFromRows(value)
 	if err != nil {
-		return tensor{}, tensor{}, tensor{}, fmt.Errorf("Processing error: %s\n", err)
+		return tensor{}, tensor{}, tensor{}, fmt.Errorf(
+			"Processing error: %s\n",
+			err,
+		)
 	}
 	return queryT, keyT, valueT, nil
 }
@@ -92,15 +101,23 @@ func selfAttention(n_embed int, query, key, values tensor) (tensor, error) {
 
 	resT, err := tensorFromRows(res)
 	if err != nil {
-		return tensor{}, fmt.Errorf("Error computing attention weights: %s\n", err)
+		return tensor{}, fmt.Errorf(
+			"Error computing attention weights: %s\n",
+			err,
+		)
 	}
 	return resT, nil
 
 }
 
-func splitQKV(query, key, value tensor, n_embed, n_head int) ([]tensor, []tensor, []tensor, error) {
+func splitQKV(
+	query, key, value tensor,
+	n_embed, n_head int,
+) ([]tensor, []tensor, []tensor, error) {
 	if n_head <= 0 || n_embed <= 0 || n_embed%n_head != 0 {
-		return nil, nil, nil, fmt.Errorf("Incorrect dimensions of n_embed and n_head")
+		return nil, nil, nil, fmt.Errorf(
+			"Incorrect dimensions of n_embed and n_head",
+		)
 	}
 
 	n_tokens := query.Shape[0]
@@ -131,7 +148,13 @@ func splitQKV(query, key, value tensor, n_embed, n_head int) ([]tensor, []tensor
 	return queryR, keyR, valueR, nil
 }
 
-func attention(tensors map[string]tensor, cfg config, layerStr string, inputTensor tensor, layerCache []kvCache) (tensor, error) {
+func attention(
+	tensors map[string]tensor,
+	cfg config,
+	layerStr string,
+	inputTensor tensor,
+	layerCache []kvCache,
+) (tensor, error) {
 	num_tokens := inputTensor.Shape[0]
 
 	// generate q,k,v
@@ -140,7 +163,8 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 	proj_wt := tensors["h."+layerStr+".attn.c_proj.weight"]
 	proj_b := tensors["h."+layerStr+".attn.c_proj.bias"]
 
-	// multiply input (T x n_embed) with attn_wt (n_embed x 3 * n_embed) and add bias
+	// multiply input (T x n_embed) with attn_wt (n_embed x 3 * n_embed) and add
+	// bias
 	res, err := inputTensor.project(attn_wt, attn_b)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Error in attention projection: %w", err)
@@ -149,11 +173,20 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 	// (num_tokens x 3n_embed) separate into q, k, v (num_tokens x n_embed)
 	query, key, value, err := generateQKV(res)
 	if err != nil {
-		return tensor{}, fmt.Errorf("Could not generate query, key, value vectors: %s\n", err)
+		return tensor{}, fmt.Errorf(
+			"Could not generate query, key, value vectors: %s\n",
+			err,
+		)
 	}
 
 	// split q,k,v into n_head heads and run selfAttention in loop
-	queryR, keyR, valueR, err := splitQKV(query, key, value, cfg.n_embd, cfg.n_head)
+	queryR, keyR, valueR, err := splitQKV(
+		query,
+		key,
+		value,
+		cfg.n_embd,
+		cfg.n_head,
+	)
 	if err != nil {
 		return tensor{}, fmt.Errorf("Could not split q,k,v vectors: %s\n", err)
 	}
@@ -176,8 +209,12 @@ func attention(tensors map[string]tensor, cfg config, layerStr string, inputTens
 
 				// cache key and value
 				if layerCache != nil {
-					layerCache[i].keys = append(layerCache[i].keys, keyR[i].rows()...)
-					layerCache[i].values = append(layerCache[i].values, valueR[i].rows()...)
+					layerCache[i].keys = append(
+						layerCache[i].keys,
+						keyR[i].rows()...)
+					layerCache[i].values = append(
+						layerCache[i].values,
+						valueR[i].rows()...)
 
 					// convert to tensor - perf improvement opportunity here
 					keys, err = tensorFromRows(layerCache[i].keys)

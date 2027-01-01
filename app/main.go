@@ -30,7 +30,10 @@ func main() {
 		fmt.Println(string(encoded))
 	case "embed":
 		if len(os.Args) != 4 {
-			fmt.Fprintln(os.Stderr, "usage: run.sh embed model.safetensors ids.json")
+			fmt.Fprintln(
+				os.Stderr,
+				"usage: run.sh embed model.safetensors ids.json",
+			)
 			os.Exit(1)
 		}
 
@@ -53,11 +56,18 @@ func main() {
 
 	case "attn":
 		if len(os.Args) != 6 {
-			fmt.Fprintln(os.Stderr, "usage: run.sh attn model.safetensors config.json layer input.json")
+			fmt.Fprintln(
+				os.Stderr,
+				"usage: run.sh attn model.safetensors config.json layer input.json",
+			)
 			os.Exit(1)
 		}
 
-		tensors, cfg, input, err := loadLayerInputs(os.Args[2], os.Args[3], os.Args[5])
+		tensors, cfg, input, err := loadLayerInputs(
+			os.Args[2],
+			os.Args[3],
+			os.Args[5],
+		)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -72,11 +82,18 @@ func main() {
 
 	case "block":
 		if len(os.Args) != 6 {
-			fmt.Fprintln(os.Stderr, "usage: run.sh block model.safetensors config.json layer input.json")
+			fmt.Fprintln(
+				os.Stderr,
+				"usage: run.sh block model.safetensors config.json layer input.json",
+			)
 			os.Exit(1)
 		}
 
-		tensors, cfg, input, err := loadLayerInputs(os.Args[2], os.Args[3], os.Args[5])
+		tensors, cfg, input, err := loadLayerInputs(
+			os.Args[2],
+			os.Args[3],
+			os.Args[5],
+		)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -90,12 +107,19 @@ func main() {
 		printJSON(output.rows())
 	case "logits":
 		if len(os.Args) != 5 {
-			fmt.Fprintln(os.Stderr, "usage: run.sh logits model.safetensors config.json ids.json")
+			fmt.Fprintln(
+				os.Stderr,
+				"usage: run.sh logits model.safetensors config.json ids.json",
+			)
 			os.Exit(1)
 		}
 
 		// take inputs
-		tensors, cfg, tokenIds, err := loadTokenInputs(os.Args[2], os.Args[3], os.Args[4])
+		tensors, cfg, tokenIds, err := loadTokenInputs(
+			os.Args[2],
+			os.Args[3],
+			os.Args[4],
+		)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -110,12 +134,20 @@ func main() {
 
 	case "generate", "stream":
 		if len(os.Args) != 6 {
-			fmt.Fprintf(os.Stderr, "usage: run.sh %s model.safetensors config.json ids.json tokens.json\n", command)
+			fmt.Fprintf(
+				os.Stderr,
+				"usage: run.sh %s model.safetensors config.json ids.json tokens.json\n",
+				command,
+			)
 			os.Exit(1)
 		}
 
 		// take inputs
-		tensors, cfg, tokenIds, err := loadTokenInputs(os.Args[2], os.Args[3], os.Args[4])
+		tensors, cfg, tokenIds, err := loadTokenInputs(
+			os.Args[2],
+			os.Args[3],
+			os.Args[4],
+		)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -137,7 +169,15 @@ func main() {
 			generated = append(generated, id)
 			return nil
 		}
-		if err := generate(context.Background(), tensors, cfg, tokenIds, tokenConfig, os.Stdin, emit); err != nil {
+		if err := generate(
+			context.Background(),
+			tensors,
+			cfg,
+			tokenIds,
+			tokenConfig,
+			os.Stdin,
+			emit,
+		); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -146,7 +186,10 @@ func main() {
 		}
 	case "serve":
 		if len(os.Args) != 5 {
-			fmt.Fprintf(os.Stderr, "usage: run.sh serve model.safetensors config.json address\n")
+			fmt.Fprintf(
+				os.Stderr,
+				"usage: run.sh serve model.safetensors config.json address\n",
+			)
 			os.Exit(1)
 		}
 

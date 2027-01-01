@@ -2,14 +2,19 @@ package main
 
 import "fmt"
 
-func embed(tensors map[string]tensor, tokenIds []int, pos_offset int) (tensor, error) {
+func embed(
+	tensors map[string]tensor,
+	tokenIds []int,
+	pos_offset int,
+) (tensor, error) {
 	// Fetch each encoding
 	positionalEncodingTensor := tensors["wpe.weight"]
 	tokenEncodingTensor := tensors["wte.weight"]
 
 	peShape := positionalEncodingTensor.Shape
 	teShape := tokenEncodingTensor.Shape
-	if len(peShape) != 2 || len(teShape) != 2 || pos_offset < 0 || pos_offset > peShape[0]-len(tokenIds) {
+	if len(peShape) != 2 || len(teShape) != 2 || pos_offset < 0 ||
+		pos_offset > peShape[0]-len(tokenIds) {
 		return tensor{}, fmt.Errorf("invalid embedding dimensions")
 	}
 

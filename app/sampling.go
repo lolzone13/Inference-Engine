@@ -8,7 +8,11 @@ import (
 	"slices"
 )
 
-func sampleToken(cfg tokenConfig, logits []float32, input io.Reader) (int, error) {
+func sampleToken(
+	cfg tokenConfig,
+	logits []float32,
+	input io.Reader,
+) (int, error) {
 	if cfg.Temperature <= 0 {
 		id, _ := findMax(logits)
 		return id, nil

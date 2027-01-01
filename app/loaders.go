@@ -39,7 +39,11 @@ func loadConfig(path string) (config, error) {
 		return config{}, err
 	}
 
-	return config{n_embd: cfg.NEmbd, n_head: cfg.NHead, n_layer: cfg.NLayer}, nil
+	return config{
+		n_embd:  cfg.NEmbd,
+		n_head:  cfg.NHead,
+		n_layer: cfg.NLayer,
+	}, nil
 }
 
 func loadInput(path string) (tensor, error) {
@@ -68,7 +72,9 @@ func loadToken(path string) (tokenConfig, error) {
 	return cfg, nil
 }
 
-func loadModel(modelPath, configPath string) (map[string]tensor, config, error) {
+func loadModel(
+	modelPath, configPath string,
+) (map[string]tensor, config, error) {
 	tensors, err := loadTensors(modelPath)
 	if err != nil {
 		return nil, config{}, fmt.Errorf("Error loading tensors: %w", err)
@@ -80,26 +86,36 @@ func loadModel(modelPath, configPath string) (map[string]tensor, config, error) 
 	return tensors, cfg, nil
 }
 
-func loadLayerInputs(modelPath, configPath, inputPath string) (map[string]tensor, config, tensor, error) {
+func loadLayerInputs(
+	modelPath, configPath, inputPath string,
+) (map[string]tensor, config, tensor, error) {
 	tensors, cfg, err := loadModel(modelPath, configPath)
 	if err != nil {
 		return nil, config{}, tensor{}, err
 	}
 	input, err := loadInput(inputPath)
 	if err != nil {
-		return nil, config{}, tensor{}, fmt.Errorf("Error loading input: %w", err)
+		return nil, config{}, tensor{}, fmt.Errorf(
+			"Error loading input: %w",
+			err,
+		)
 	}
 	return tensors, cfg, input, nil
 }
 
-func loadTokenInputs(modelPath, configPath, idsPath string) (map[string]tensor, config, []int, error) {
+func loadTokenInputs(
+	modelPath, configPath, idsPath string,
+) (map[string]tensor, config, []int, error) {
 	tensors, cfg, err := loadModel(modelPath, configPath)
 	if err != nil {
 		return nil, config{}, nil, err
 	}
 	tokenIds, err := loadTokenIds(idsPath)
 	if err != nil {
-		return nil, config{}, nil, fmt.Errorf("Error loading token IDs: %w", err)
+		return nil, config{}, nil, fmt.Errorf(
+			"Error loading token IDs: %w",
+			err,
+		)
 	}
 	return tensors, cfg, tokenIds, nil
 }
@@ -118,7 +134,8 @@ func loadTokenIds(path string) ([]int, error) {
 	return tokenIds, nil
 }
 
-// loadTensors reads every tensor in a safetensors file, with all of its numbers.
+// loadTensors reads every tensor in a safetensors file, with all of its
+// numbers.
 func loadTensors(path string) (map[string]tensor, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -165,7 +182,11 @@ func loadTensors(path string) (map[string]tensor, error) {
 				return nil, fmt.Errorf("unsupported dtype %s", info.DType)
 			}
 		}
-		tensors[name] = tensor{DType: info.DType, Shape: info.Shape, Values: values}
+		tensors[name] = tensor{
+			DType:  info.DType,
+			Shape:  info.Shape,
+			Values: values,
+		}
 	}
 	return tensors, nil
 }
