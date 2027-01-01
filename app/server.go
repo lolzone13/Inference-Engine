@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 )
+
+const MAX_ACTIVE_REQUESTS = 30
+const MAX_INCOMING_REQUESTS = 30
 
 type responseBody struct {
 	Ids         []int   `json:"ids"`
@@ -25,15 +29,27 @@ func serve(modelPath, configPath, address string) error {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "web/index.html")
 	})
-	mux.HandleFunc("GET /tokenizer.json", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "assets/tokenizer.json")
-	})
+	mux.HandleFunc(
+		"GET /tokenizer.json",
+		func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFile(w, r, "assets/tokenizer.json")
+		},
+	)
 
 	fmt.Println("server is running on", address)
 	return http.ListenAndServe(address, mux)
 }
 
 func newSSEHandler(cfg config, tensors map[string]tensor) http.HandlerFunc {
+	// One scheduler shared by all requests to this handler.
+	scheduler := newBoundedScheduler(
+		tensors,
+		cfg,
+		MAX_ACTIVE_REQUESTS,
+		MAX_INCOMING_REQUESTS,
+	)
+	incoming := make(chan submission, MAX_INCOMING_REQUESTS)
+	go scheduler.run(incoming)
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		// validation
@@ -60,7 +76,10 @@ func newSSEHandler(cfg config, tensors map[string]tensor) http.HandlerFunc {
 		}
 
 		// check response body valid
-		if len(responseBody.Ids) == 0 || responseBody.Count < 0 || responseBody.Count > tensors["wpe.weight"].Shape[0]-len(responseBody.Ids)+1 {
+		if len(responseBody.Ids) == 0 || responseBody.Count < 0 ||
+			responseBody.Count > tensors["wpe.weight"].Shape[0]-len(
+				responseBody.Ids,
+			)+1 {
 			http.Error(w, "Invalid body", http.StatusBadRequest)
 			return
 		}
@@ -71,7 +90,11 @@ func newSSEHandler(cfg config, tensors map[string]tensor) http.HandlerFunc {
 			}
 		}
 
-		fmt.Printf("Processing request from IP: %s, of size %d\n", r.RemoteAddr, r.ContentLength)
+		fmt.Printf(
+			"Processing request from IP: %s, of size %d\n",
+			r.RemoteAddr,
+			r.ContentLength,
+		)
 
 		// Set http headers required for SSE
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -83,21 +106,67 @@ func newSSEHandler(cfg config, tensors map[string]tensor) http.HandlerFunc {
 
 		rc := http.NewResponseController(w)
 
-		// Create the emit command
-		emit := func(id int) error {
-			if _, err := fmt.Fprintf(w, "data: %d\n\n", id); err != nil {
-				return err
-			}
-			return rc.Flush()
+		if responseBody.Count == 0 {
+			return
 		}
-		if err := generate(r.Context(), tensors, cfg, responseBody.Ids, tokenConfig{
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		ids := make(chan int, 1)
+		emit := func(id int) error {
+			select {
+			case ids <- id:
+				return nil
+			default:
+				return errWouldBlock
+			}
+		}
+		tokens := tokenConfig{
 			Top_p:       responseBody.Top_p,
 			Count:       responseBody.Count,
 			Temperature: responseBody.Temperature,
-		}, nil, emit); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		}
+		req := NewSchedulerRequest(ctx, responseBody.Ids, tokens, emit)
+		req.done = make(chan error, 1)
+		accepted := make(chan error, 1)
+		select {
+		case incoming <- submission{request: req, accepted: accepted}:
+		case <-ctx.Done():
+			return
+		default:
+			http.Error(w, errQueueFull.Error(), http.StatusServiceUnavailable)
 			return
 		}
 
+		// check if scheduler accepted it
+		select {
+		case err := <-accepted:
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusServiceUnavailable)
+				return
+			}
+		case <-ctx.Done():
+			return
+		}
+
+		// Only the handler writes to the HTTP response.
+		for range tokens.Count {
+			select {
+			case <-ctx.Done():
+				return
+			case err := <-req.done:
+				fmt.Fprintln(os.Stderr, err)
+				return
+			case id := <-ids:
+				if ctx.Err() != nil {
+					return
+				}
+				if _, err := fmt.Fprintf(w, "data: %d\n\n", id); err != nil {
+					return
+				}
+				if err := rc.Flush(); err != nil {
+					return
+				}
+			}
+		}
 	}
 }
