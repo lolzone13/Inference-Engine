@@ -2,6 +2,9 @@
 
 A CPU inference engine for GPT-2 written in Go with only the standard library. It takes token IDs as input and generates new IDs.
 
+<img width="1120" height="758" alt="image" src="https://github.com/user-attachments/assets/9bbee49b-ba66-4d64-8e62-f785b6a70797" />
+
+
 ## Core features
 
 - Safetensors loading, token and position embeddings, causal multi-head attention, and GELU feed-forward layers.
